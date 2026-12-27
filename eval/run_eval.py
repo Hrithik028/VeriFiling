@@ -29,10 +29,16 @@ except ImportError:  # pragma: no cover
     def load_dotenv(*_args: Any, **_kwargs: Any) -> bool:
         return False
 
-NEBIUS_BASE_URL = os.getenv("NEBIUS_BASE_URL", "https://api.tokenfactory.nebius.com/v1/")
-NEBIUS_MODEL = os.getenv("NEBIUS_VISION_MODEL", "nvidia/Nemotron-3.5-Super-VL")
+DEFAULT_NEBIUS_BASE_URL = "https://api.tokenfactory.nebius.com/v1/"
+DEFAULT_NEBIUS_MODEL = "nvidia/Nemotron-3.5-Super-VL"
 INPUT_PRICE_PER_M = 0.30
 OUTPUT_PRICE_PER_M = 0.90
+
+
+def get_nebius_config() -> tuple[str, str]:
+    base_url = os.getenv("NEBIUS_BASE_URL") or DEFAULT_NEBIUS_BASE_URL
+    model = os.getenv("NEBIUS_VISION_MODEL") or DEFAULT_NEBIUS_MODEL
+    return base_url, model
 
 ROOT = Path(__file__).resolve().parent.parent
 SAMPLES_DIR = ROOT / "public" / "samples"
@@ -81,17 +87,27 @@ BUNDLED_EVAL_ITEMS = [
 ]
 
 
-def normalize_number(text: str) -> str:
-    cleaned = re.sub(r"[,$%\s]", "", text.lower())
-    matches = re.findall(r"-?\d+(?:\.\d+)?", cleaned)
-    return matches[0] if matches else cleaned.strip()
+def extract_numbers(text: str) -> list[float]:
+    cleaned = text.replace(",", "")
+    matches = re.findall(r"(?<![A-Za-z0-9.])[-+]?\d+(?:\.\d+)?(?![A-Za-z0-9.])", cleaned)
+    nums: list[float] = []
+    for m in matches:
+        try:
+            nums.append(float(m))
+        except ValueError:
+            continue
+    return nums
 
 
 def score_match(expected: str, predicted: str) -> bool:
-    exp_num = normalize_number(expected)
-    pred_clean = re.sub(r"[,$%]", "", predicted.lower())
-    if exp_num and exp_num in pred_clean:
-        return True
+    exp_nums = extract_numbers(expected)
+    pred_nums = extract_numbers(predicted)
+    if exp_nums:
+        if not pred_nums:
+            return False
+        target = exp_nums[0]
+        tol = max(1e-6, 0.01 * abs(target))
+        return any(abs(p - target) <= tol for p in pred_nums)
     return expected.lower().strip() in predicted.lower().strip()
 
 
@@ -117,7 +133,8 @@ def call_nebius_vision(
     if not api_key:
         raise RuntimeError("NEBIUS_API_KEY is not set. Export it or pass --dry-run.")
 
-    client = OpenAI(base_url=NEBIUS_BASE_URL, api_key=api_key)
+    base_url, model = get_nebius_config()
+    client = OpenAI(base_url=base_url, api_key=api_key)
     content: list[dict[str, Any]] = []
     if image_path is not None:
         b64 = encode_image_b64(image_path)
@@ -137,7 +154,7 @@ def call_nebius_vision(
     content.append({"type": "text", "text": prompt})
 
     resp = client.chat.completions.create(
-        model=NEBIUS_MODEL,
+        model=model,
         temperature=0.6,
         top_p=0.95,
         max_tokens=256,
@@ -169,7 +186,7 @@ def load_items(dataset: str, limit: int) -> list[dict[str, Any]]:
                 {
                     "id": row.get("financebench_id", f"fb-{idx}"),
                     "image": None,
-                    "context_text": ev_text[:4000],
+                    "context_text": ev_text[:60000],
                     "question": row["question"],
                     "expected": str(row["answer"]),
                 }
@@ -227,9 +244,10 @@ def main() -> None:
     avg_latency = sum(r.latency_ms for r in results) / max(len(results), 1)
     total_cost = sum(r.estimated_cost_usd for r in results)
 
+    base_url, model = get_nebius_config()
     summary = {
-        "model": NEBIUS_MODEL,
-        "base_url": NEBIUS_BASE_URL,
+        "model": model,
+        "base_url": base_url,
         "dataset": args.dataset,
         "dry_run": args.dry_run,
         "count": len(results),
@@ -244,7 +262,7 @@ def main() -> None:
     out_file.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
     print(
-        f"[{args.dataset}] model={NEBIUS_MODEL} n={len(results)} "
+        f"[{args.dataset}] model={model} n={len(results)} "
         f"accuracy={accuracy:.1%} avg_latency={avg_latency:.1f}ms "
         f"est_cost=${total_cost:.5f} -> {out_file}"
     )
