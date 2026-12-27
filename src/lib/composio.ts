@@ -11,7 +11,7 @@ const COMPOSIO_API_BASE = "https://backend.composio.dev/api/v3";
 export const TOOLKIT_ACTION_MAP: Record<ComposioToolkit, string> = {
   github: "GITHUB_CREATE_AN_ISSUE",
   slack: "SLACK_SENDS_A_MESSAGE_TO_A_SLACK_CHANNEL",
-  googlesheets: "GOOGLESHEETS_BATCH_UPDATE",
+  googlesheets: "GOOGLESHEETS_SPREADSHEETS_VALUES_APPEND",
 };
 
 const AUTH_CONFIG_ENV_MAP: Record<ComposioToolkit, string> = {
@@ -40,6 +40,12 @@ export function parseSheetsTarget(target: string): {
     };
   }
   return { spreadsheetId: cleaned, sheetName: "Sheet1" };
+}
+
+export function formatSheetsRange(sheetName: string): string {
+  const escaped = sheetName.replace(/'/g, "''");
+  const needsQuotes = /[^A-Za-z0-9_]/.test(sheetName);
+  return needsQuotes ? `'${escaped}'!A:C` : `${sheetName}!A:C`;
 }
 
 export function buildComposioPreview(
@@ -186,8 +192,10 @@ export async function executeComposioAction(
   } else {
     const { spreadsheetId, sheetName } = parseSheetsTarget(payload.target);
     toolArguments = {
-      spreadsheet_id: spreadsheetId,
-      sheet_name: sheetName,
+      spreadsheetId,
+      range: formatSheetsRange(sheetName),
+      valueInputOption: "USER_ENTERED",
+      insertDataOption: "INSERT_ROWS",
       values: [[new Date().toISOString(), payload.title, payload.body]],
     };
   }

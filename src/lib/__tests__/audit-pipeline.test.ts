@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { estimateNebiusCost, extractJsonBlock } from "@/lib/nebius";
-import { buildComposioPreview, parseSheetsTarget } from "@/lib/composio";
+import {
+  buildComposioPreview,
+  formatSheetsRange,
+  parseSheetsTarget,
+  TOOLKIT_ACTION_MAP,
+} from "@/lib/composio";
 import { SAMPLE_FILINGS } from "@/lib/samples";
 import { AuditReportSchema } from "@/lib/types";
 
@@ -33,7 +38,7 @@ describe("VeriFiling audit pipeline utilities", () => {
     expect(preview.claimIds).toEqual(["nvda-3"]);
   });
 
-  it("parses Google Sheets spreadsheet ID and tab name", () => {
+  it("parses Google Sheets spreadsheet ID, tab name, and strict append range", () => {
     expect(parseSheetsTarget("1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs/Audit_Log")).toEqual({
       spreadsheetId: "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs",
       sheetName: "Audit_Log",
@@ -42,5 +47,10 @@ describe("VeriFiling audit pipeline utilities", () => {
       spreadsheetId: "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs",
       sheetName: "Sheet1",
     });
+    expect(TOOLKIT_ACTION_MAP.googlesheets).toBe(
+      "GOOGLESHEETS_SPREADSHEETS_VALUES_APPEND"
+    );
+    expect(formatSheetsRange("Audit_Log")).toBe("Audit_Log!A:C");
+    expect(formatSheetsRange("Q4 Audit's Log")).toBe("'Q4 Audit''s Log'!A:C");
   });
 });

@@ -20,7 +20,7 @@ flowchart LR
 - **Nebius Token Factory (`https://api.tokenfactory.nebius.com/v1/`):** Direct OpenAI-compatible API calls in `src/lib/nebius.ts` and `eval/run_eval.py` (no third-party router).
 - **NVIDIA Nemotron 3.5 Super VL (`nvidia/Nemotron-3.5-Super-VL`):** Used for multimodal vision-language extraction across financial tables, bar charts, and footnotes (with configurable `enable_thinking` reasoning) and structured verdict synthesis.
 - **Tavily (`https://api.tavily.com/search`):** Used in `src/lib/tavily.ts` with `search_depth: "advanced"` to retrieve live corroborating or contradicting public filings and earnings releases for every extracted claim.
-- **Composio (`src/lib/composio.ts`):** Uses Composio OAuth connections (`/api/composio/connect`) and tool execution (`/api/composio/execute`) with a human-in-the-loop preview modal for `GITHUB_CREATE_AN_ISSUE`, `SLACK_SENDS_A_MESSAGE_TO_A_SLACK_CHANNEL`, and `GOOGLESHEETS_BATCH_UPDATE`.
+- **Composio (`src/lib/composio.ts`):** Uses Composio OAuth connections (`/api/composio/connect`) and tool execution (`/api/composio/execute`) with a human-in-the-loop preview modal for `GITHUB_CREATE_AN_ISSUE`, `SLACK_SENDS_A_MESSAGE_TO_A_SLACK_CHANNEL`, and `GOOGLESHEETS_SPREADSHEETS_VALUES_APPEND`.
 
 ## Quick Start (Local)
 
