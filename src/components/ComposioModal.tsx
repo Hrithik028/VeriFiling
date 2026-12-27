@@ -18,7 +18,10 @@ interface ComposioModalProps {
 const TOOLKIT_LABELS: Record<ComposioToolkit, { name: string; targetLabel: string }> = {
   github: { name: "GitHub Issue", targetLabel: "Repository (owner/repo)" },
   slack: { name: "Slack Alert", targetLabel: "Channel (e.g. #financial-audits)" },
-  googlesheets: { name: "Google Sheets Row", targetLabel: "Spreadsheet ID / Range" },
+  googlesheets: {
+    name: "Google Sheets Row",
+    targetLabel: "Spreadsheet ID / Tab Name (e.g. 1BxiM.../Audit_Log)",
+  },
 };
 
 export function ComposioModal({

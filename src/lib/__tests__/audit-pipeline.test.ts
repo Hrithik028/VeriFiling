@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { estimateNebiusCost, extractJsonBlock } from "@/lib/nebius";
-import { buildComposioPreview } from "@/lib/composio";
+import { buildComposioPreview, parseSheetsTarget } from "@/lib/composio";
 import { SAMPLE_FILINGS } from "@/lib/samples";
 import { AuditReportSchema } from "@/lib/types";
 
@@ -31,5 +31,16 @@ describe("VeriFiling audit pipeline utilities", () => {
     expect(preview.title).toContain("1 flagged finding");
     expect(preview.body).toContain("DISCREPANCY");
     expect(preview.claimIds).toEqual(["nvda-3"]);
+  });
+
+  it("parses Google Sheets spreadsheet ID and tab name", () => {
+    expect(parseSheetsTarget("1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs/Audit_Log")).toEqual({
+      spreadsheetId: "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs",
+      sheetName: "Audit_Log",
+    });
+    expect(parseSheetsTarget("1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs")).toEqual({
+      spreadsheetId: "1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs",
+      sheetName: "Sheet1",
+    });
   });
 });

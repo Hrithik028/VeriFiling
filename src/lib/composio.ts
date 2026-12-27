@@ -14,6 +14,34 @@ export const TOOLKIT_ACTION_MAP: Record<ComposioToolkit, string> = {
   googlesheets: "GOOGLESHEETS_BATCH_UPDATE",
 };
 
+const AUTH_CONFIG_ENV_MAP: Record<ComposioToolkit, string> = {
+  github: "COMPOSIO_GITHUB_AUTH_CONFIG_ID",
+  slack: "COMPOSIO_SLACK_AUTH_CONFIG_ID",
+  googlesheets: "COMPOSIO_GOOGLESHEETS_AUTH_CONFIG_ID",
+};
+
+export function parseSheetsTarget(target: string): {
+  spreadsheetId: string;
+  sheetName: string;
+} {
+  const cleaned = target.trim();
+  const slashIdx = cleaned.indexOf("/");
+  if (slashIdx > 0) {
+    return {
+      spreadsheetId: cleaned.slice(0, slashIdx).trim(),
+      sheetName: cleaned.slice(slashIdx + 1).trim() || "Sheet1",
+    };
+  }
+  const bangIdx = cleaned.indexOf("!");
+  if (bangIdx > 0) {
+    return {
+      spreadsheetId: cleaned.slice(0, bangIdx).trim(),
+      sheetName: cleaned.slice(bangIdx + 1).trim() || "Sheet1",
+    };
+  }
+  return { spreadsheetId: cleaned, sheetName: "Sheet1" };
+}
+
 export function buildComposioPreview(
   report: AuditReport,
   toolkit: ComposioToolkit,
@@ -54,7 +82,7 @@ export function buildComposioPreview(
       ? "Hrithik028/VeriFiling"
       : toolkit === "slack"
         ? "#financial-audits"
-        : "Audit_Log!A1:F1";
+        : "<spreadsheet_id>/Audit_Log";
 
   return {
     toolkit,
@@ -84,8 +112,16 @@ export async function initiateComposioConnection(params: {
 
   const userId =
     params.userId || process.env.COMPOSIO_USER_ID || "verifiling-demo-user";
+  const authConfigEnvVar = AUTH_CONFIG_ENV_MAP[params.toolkit];
+  const authConfigId = process.env[authConfigEnvVar];
 
-  const response = await fetch(`${COMPOSIO_API_BASE}/connected_accounts`, {
+  if (!authConfigId) {
+    throw new Error(
+      `Missing ${authConfigEnvVar}. Create an auth config for ${params.toolkit} in Composio and set ${authConfigEnvVar} in your environment.`
+    );
+  }
+
+  const response = await fetch(`${COMPOSIO_API_BASE}/connected_accounts/link`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -93,7 +129,7 @@ export async function initiateComposioConnection(params: {
     },
     body: JSON.stringify({
       user_id: userId,
-      toolkit: params.toolkit,
+      auth_config_id: authConfigId,
       ...(params.callbackUrl ? { callback_url: params.callbackUrl } : {}),
     }),
   });
@@ -148,8 +184,10 @@ export async function executeComposioAction(
       text: `${payload.title}\n\n${payload.body}`,
     };
   } else {
+    const { spreadsheetId, sheetName } = parseSheetsTarget(payload.target);
     toolArguments = {
-      spreadsheet_id: payload.target,
+      spreadsheet_id: spreadsheetId,
+      sheet_name: sheetName,
       values: [[new Date().toISOString(), payload.title, payload.body]],
     };
   }
@@ -177,8 +215,16 @@ export async function executeComposioAction(
   }
 
   const data = (await response.json()) as {
+    successful?: boolean;
+    error?: string | null;
     data?: { html_url?: string; url?: string };
   };
+
+  if (data.successful === false) {
+    throw new Error(
+      `Composio action ${actionName} failed: ${data.error || "Upstream tool rejected the request."}`
+    );
+  }
 
   return {
     ok: true,
