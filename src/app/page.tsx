@@ -403,18 +403,23 @@ export default function VeriFilingWorkspace() {
               </div>
 
               <div className="space-y-3 overflow-auto pr-1">
-                {filteredClaims.map((claim, idx) => (
-                  <ClaimCard
-                    key={claim.id}
-                    claim={claim}
-                    index={idx}
-                    selected={selectedClaimId === claim.id}
-                    onSelect={() => {
-                      setSelectedClaimId(claim.id);
-                      setActivePage(claim.pageNumber);
-                    }}
-                  />
-                ))}
+                {filteredClaims.map((claim) => {
+                  const pageClaimIdx = report.claims
+                    .filter((c) => c.pageNumber === claim.pageNumber)
+                    .findIndex((c) => c.id === claim.id);
+                  return (
+                    <ClaimCard
+                      key={claim.id}
+                      claim={claim}
+                      index={pageClaimIdx >= 0 ? pageClaimIdx : 0}
+                      selected={selectedClaimId === claim.id}
+                      onSelect={() => {
+                        setSelectedClaimId(claim.id);
+                        setActivePage(claim.pageNumber);
+                      }}
+                    />
+                  );
+                })}
               </div>
             </>
           ) : (
