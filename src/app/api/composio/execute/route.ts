@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { executeComposioAction } from "@/lib/composio";
+import { guardLiveRequest } from "@/lib/guard";
 
 const ExecuteSchema = z.object({
   toolkit: z.enum(["github", "slack", "googlesheets"]),
@@ -12,6 +13,21 @@ const ExecuteSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    if (process.env.COMPOSIO_API_KEY) {
+      const guard = guardLiveRequest(req, "composio");
+      if (!guard.ok) {
+        return NextResponse.json(
+          { error: guard.error },
+          {
+            status: guard.status,
+            headers: guard.retryAfterSec
+              ? { "Retry-After": String(guard.retryAfterSec) }
+              : undefined,
+          }
+        );
+      }
+    }
+
     const payload = ExecuteSchema.parse(await req.json());
     const result = await executeComposioAction(payload);
     return NextResponse.json(result);

@@ -6,6 +6,11 @@ import {
   parseSheetsTarget,
   TOOLKIT_ACTION_MAP,
 } from "@/lib/composio";
+import {
+  checkRateLimit,
+  resetRateLimitBuckets,
+  verifyAccessToken,
+} from "@/lib/guard";
 import { SAMPLE_FILINGS } from "@/lib/samples";
 import { AuditReportSchema } from "@/lib/types";
 
@@ -52,5 +57,66 @@ describe("VeriFiling audit pipeline utilities", () => {
     );
     expect(formatSheetsRange("Audit_Log")).toBe("Audit_Log!A:C");
     expect(formatSheetsRange("Q4 Audit's Log")).toBe("'Q4 Audit''s Log'!A:C");
+  });
+
+  it("enforces optional access token gate when configured", () => {
+    const emptyHeaders = new Headers();
+    expect(verifyAccessToken(emptyHeaders, undefined)).toEqual({ ok: true });
+    expect(verifyAccessToken(emptyHeaders, "secret-123").ok).toBe(false);
+
+    const wrongHeaders = new Headers({ "x-verifiling-token": "wrong" });
+    expect(verifyAccessToken(wrongHeaders, "secret-123").ok).toBe(false);
+
+    const directHeaders = new Headers({ "x-verifiling-token": "secret-123" });
+    expect(verifyAccessToken(directHeaders, "secret-123")).toEqual({ ok: true });
+
+    const bearerHeaders = new Headers({ Authorization: "Bearer secret-123" });
+    expect(verifyAccessToken(bearerHeaders, "secret-123")).toEqual({ ok: true });
+  });
+
+  it("enforces per-client sliding-window rate limits", () => {
+    resetRateLimitBuckets();
+    const base = 1_700_000_000_000;
+    expect(
+      checkRateLimit({
+        scope: "audit",
+        clientId: "203.0.113.10",
+        limit: 2,
+        windowMs: 60_000,
+        now: base,
+      })
+    ).toEqual({ ok: true, remaining: 1 });
+    expect(
+      checkRateLimit({
+        scope: "audit",
+        clientId: "203.0.113.10",
+        limit: 2,
+        windowMs: 60_000,
+        now: base + 1_000,
+      })
+    ).toEqual({ ok: true, remaining: 0 });
+
+    const blocked = checkRateLimit({
+      scope: "audit",
+      clientId: "203.0.113.10",
+      limit: 2,
+      windowMs: 60_000,
+      now: base + 2_000,
+    });
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) {
+      expect(blocked.status).toBe(429);
+      expect(blocked.retryAfterSec).toBe(58);
+    }
+
+    expect(
+      checkRateLimit({
+        scope: "audit",
+        clientId: "203.0.113.10",
+        limit: 2,
+        windowMs: 60_000,
+        now: base + 61_000,
+      })
+    ).toEqual({ ok: true, remaining: 1 });
   });
 });

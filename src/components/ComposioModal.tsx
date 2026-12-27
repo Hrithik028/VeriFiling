@@ -12,6 +12,7 @@ import { buildComposioPreview } from "@/lib/composio";
 interface ComposioModalProps {
   report: AuditReport;
   toolkit: ComposioToolkit;
+  accessToken?: string;
   onClose: () => void;
 }
 
@@ -27,6 +28,7 @@ const TOOLKIT_LABELS: Record<ComposioToolkit, { name: string; targetLabel: strin
 export function ComposioModal({
   report,
   toolkit,
+  accessToken,
   onClose,
 }: ComposioModalProps) {
   const initial = buildComposioPreview(report, toolkit);
@@ -45,9 +47,15 @@ export function ComposioModal({
     setConnecting(true);
     setError(null);
     try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (accessToken?.trim()) {
+        headers["x-verifiling-token"] = accessToken.trim();
+      }
       const res = await fetch("/api/composio/connect", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ toolkit }),
       });
       const data = await res.json();
@@ -67,9 +75,15 @@ export function ComposioModal({
     setSubmitting(true);
     setError(null);
     try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (accessToken?.trim()) {
+        headers["x-verifiling-token"] = accessToken.trim();
+      }
       const res = await fetch("/api/composio/execute", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           toolkit,
           title,

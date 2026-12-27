@@ -27,6 +27,7 @@ import { ComposioModal } from "@/components/ComposioModal";
 interface HealthStatus {
   mode: "live" | "demo";
   model: string;
+  accessTokenRequired?: boolean;
   integrations: {
     nebius: boolean;
     tavily: boolean;
@@ -84,6 +85,7 @@ export default function VeriFilingWorkspace() {
   const [auditError, setAuditError] = useState<string | null>(null);
   const [composioToolkit, setComposioToolkit] =
     useState<ComposioToolkit | null>(null);
+  const [accessToken, setAccessToken] = useState<string>("");
 
   useEffect(() => {
     fetch("/api/health")
@@ -131,9 +133,15 @@ export default function VeriFilingWorkspace() {
           "Rendered filing pages exceed the 3.5 MB request limit. Please upload fewer or smaller pages."
         );
       }
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (accessToken.trim()) {
+        headers["x-verifiling-token"] = accessToken.trim();
+      }
       const res = await fetch("/api/audit", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           documentTitle,
           imagesBase64,
@@ -232,6 +240,16 @@ export default function VeriFilingWorkspace() {
             <span className="rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-1 font-medium text-slate-200">
               {health?.mode === "live" ? "Live API Mode" : "Interactive Demo Mode"}
             </span>
+            {health?.accessTokenRequired && (
+              <input
+                type="password"
+                value={accessToken}
+                onChange={(e) => setAccessToken(e.target.value)}
+                placeholder="Live access token"
+                aria-label="Live access token"
+                className="w-36 rounded-full border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+              />
+            )}
           </div>
         </div>
       </header>
@@ -442,6 +460,7 @@ export default function VeriFilingWorkspace() {
         <ComposioModal
           report={report}
           toolkit={composioToolkit}
+          accessToken={accessToken}
           onClose={() => setComposioToolkit(null)}
         />
       )}

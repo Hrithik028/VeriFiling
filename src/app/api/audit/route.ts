@@ -7,6 +7,7 @@ import {
 } from "@/lib/nebius";
 import { searchWithTavily } from "@/lib/tavily";
 import { getSampleById } from "@/lib/samples";
+import { guardLiveRequest } from "@/lib/guard";
 import { AuditReport, VerifiedClaim } from "@/lib/types";
 
 const AuditRequestSchema = z.object({
@@ -78,6 +79,19 @@ export async function POST(req: NextRequest) {
       };
 
       return NextResponse.json({ report: fallbackReport });
+    }
+
+    const guard = guardLiveRequest(req, "audit");
+    if (!guard.ok) {
+      return NextResponse.json(
+        { error: guard.error },
+        {
+          status: guard.status,
+          headers: guard.retryAfterSec
+            ? { "Retry-After": String(guard.retryAfterSec) }
+            : undefined,
+        }
+      );
     }
 
     if (body.imagesBase64.length === 0) {
