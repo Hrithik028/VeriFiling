@@ -34,16 +34,28 @@ interface HealthStatus {
   };
 }
 
-async function imageUrlToDataUrl(url: string): Promise<string> {
-  if (url.startsWith("data:")) return url;
-  const res = await fetch(url);
-  const blob = await res.blob();
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("Failed to encode sample image."));
-    reader.readAsDataURL(blob);
+const MAX_AUDIT_PAYLOAD_BYTES = 3_500_000;
+
+async function compressImageForAudit(url: string): Promise<string> {
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = () => reject(new Error("Failed to load filing image."));
+    img.src = url;
   });
+
+  const maxWidth = 1400;
+  const scale = img.naturalWidth > maxWidth ? maxWidth / img.naturalWidth : 1;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return url;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.82);
 }
 
 export default function VeriFilingWorkspace() {
@@ -108,8 +120,17 @@ export default function VeriFilingWorkspace() {
     setAuditError(null);
     try {
       const imagesBase64 = await Promise.all(
-        pages.map((p) => imageUrlToDataUrl(p))
+        pages.map((p) => compressImageForAudit(p))
       );
+      const totalPayloadBytes = imagesBase64.reduce(
+        (sum, img) => sum + img.length,
+        0
+      );
+      if (totalPayloadBytes > MAX_AUDIT_PAYLOAD_BYTES) {
+        throw new Error(
+          "Rendered filing pages exceed the 3.5 MB request limit. Please upload fewer or smaller pages."
+        );
+      }
       const res = await fetch("/api/audit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

@@ -17,22 +17,27 @@ async function renderPdfToPngDataUrls(file: File, maxPages = 3): Promise<string[
   pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
 
   const buffer = await file.arrayBuffer();
-  const pdf = await pdfjs.getDocument({ data: buffer }).promise;
-  const pageCount = Math.min(pdf.numPages, maxPages);
-  const urls: string[] = [];
+  const loadingTask = pdfjs.getDocument({ data: buffer });
+  const pdf = await loadingTask.promise;
+  try {
+    const pageCount = Math.min(pdf.numPages, maxPages);
+    const urls: string[] = [];
 
-  for (let i = 1; i <= pageCount; i += 1) {
-    const page = await pdf.getPage(i);
-    const viewport = page.getViewport({ scale: 1.5 });
-    const canvas = document.createElement("canvas");
-    canvas.width = viewport.width;
-    canvas.height = viewport.height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) continue;
-    await page.render({ canvas, canvasContext: ctx, viewport }).promise;
-    urls.push(canvas.toDataURL("image/png"));
+    for (let i = 1; i <= pageCount; i += 1) {
+      const page = await pdf.getPage(i);
+      const viewport = page.getViewport({ scale: 1.5 });
+      const canvas = document.createElement("canvas");
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) continue;
+      await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+      urls.push(canvas.toDataURL("image/jpeg", 0.85));
+    }
+    return urls;
+  } finally {
+    await pdf.destroy();
   }
-  return urls;
 }
 
 function fileToDataUrl(file: File): Promise<string> {
