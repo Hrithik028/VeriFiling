@@ -64,53 +64,107 @@ BUNDLED_EVAL_ITEMS = [
         "id": "nvda-fy25-rev",
         "image": "nvidia-fy2025-10k-summary.png",
         "question": "What was NVIDIA's FY2025 Data Center revenue in USD billions?",
-        "expected": "115.2",
+        "expected": "$115.2 billion",
     },
     {
         "id": "nvda-fy25-gross-margin",
         "image": "nvidia-fy2025-10k-summary.png",
         "question": "What was NVIDIA's FY2025 GAAP gross margin percentage shown in the table?",
-        "expected": "75.0",
+        "expected": "75.0%",
     },
     {
         "id": "mmm-fy18-capex",
         "image": "3m-fy2018-10k-capex.png",
         "question": "What was 3M's FY2018 capital expenditure (purchases of property, plant and equipment) in USD millions?",
-        "expected": "1577",
+        "expected": "$1,577 million",
     },
     {
         "id": "aapl-fy25-services",
         "image": "apple-fy2025-segment-mix.png",
         "question": "What was Apple's FY2024 Services net sales in USD billions shown in the comparative table?",
-        "expected": "96.2",
+        "expected": "$96.2 billion",
     },
 ]
 
+UNIT_SCALES: dict[str, float] = {
+    "k": 1e3,
+    "thousand": 1e3,
+    "thousands": 1e3,
+    "m": 1e6,
+    "mm": 1e6,
+    "mn": 1e6,
+    "million": 1e6,
+    "millions": 1e6,
+    "b": 1e9,
+    "bn": 1e9,
+    "billion": 1e9,
+    "billions": 1e9,
+    "t": 1e12,
+    "tn": 1e12,
+    "trillion": 1e12,
+    "trillions": 1e12,
+}
 
-def extract_numbers(text: str) -> list[float]:
+QUANTITY_RE = re.compile(
+    r"(?<![A-Za-z0-9.])"
+    r"([-+]?\d+(?:\.\d+)?)"
+    r"(?:\s*(thousands?|millions?|billions?|trillions?|mm|mn|bn|tn)|([kmbt])|(%))?"
+    r"(?![A-Za-z0-9]|\.\d)",
+    re.IGNORECASE,
+)
+
+QUESTION_UNIT_RE = re.compile(
+    r"\b(trillions?|billions?|millions?|thousands?)\b",
+    re.IGNORECASE,
+)
+
+
+def infer_question_scale(question: str) -> float | None:
+    match = QUESTION_UNIT_RE.search(question)
+    if not match:
+        return None
+    return UNIT_SCALES.get(match.group(1).lower())
+
+
+def extract_quantities(text: str) -> list[tuple[float, float | None]]:
     cleaned = text.replace(",", "")
-    matches = re.findall(
-        r"(?<![A-Za-z0-9.])[-+]?\d+(?:\.\d+)?(?=(?:[KMBTkmbt%]?(?![A-Za-z0-9.])))",
-        cleaned,
-    )
-    nums: list[float] = []
-    for m in matches:
+    quantities: list[tuple[float, float | None]] = []
+    for num_str, word_unit, short_unit, _pct in QUANTITY_RE.findall(cleaned):
         try:
-            nums.append(float(m))
+            raw = float(num_str)
         except ValueError:
             continue
-    return nums
+        unit = (word_unit or short_unit or "").lower()
+        scale = UNIT_SCALES.get(unit) if unit else None
+        quantities.append((raw, scale))
+    return quantities
 
 
-def score_match(expected: str, predicted: str) -> bool:
-    exp_nums = extract_numbers(expected)
-    pred_nums = extract_numbers(predicted)
-    if exp_nums:
-        if not pred_nums:
+def extract_numbers(text: str) -> list[float]:
+    return [raw * (scale or 1.0) for raw, scale in extract_quantities(text)]
+
+
+def score_match(expected: str, predicted: str, question: str = "") -> bool:
+    exp_quantities = extract_quantities(expected)
+    pred_quantities = extract_quantities(predicted)
+    if exp_quantities:
+        if not pred_quantities:
             return False
-        target = exp_nums[0]
+        exp_raw, exp_scale = exp_quantities[0]
+        if exp_scale is None and question:
+            exp_scale = infer_question_scale(question)
+        target = exp_raw * (exp_scale or 1.0)
         tol = max(1e-6, 0.01 * abs(target))
-        return any(abs(p - target) <= tol for p in pred_nums)
+        for p_raw, p_scale in pred_quantities:
+            if p_scale is not None:
+                if abs(p_raw * p_scale - target) <= tol:
+                    return True
+            else:
+                if abs(p_raw - target) <= tol:
+                    return True
+                if exp_scale is not None and abs(p_raw * exp_scale - target) <= tol:
+                    return True
+        return False
     return expected.lower().strip() in predicted.lower().strip()
 
 
@@ -227,7 +281,7 @@ def main() -> None:
             expected_for_dry_run=item["expected"],
         )
         cost = (p_tok / 1_000_000) * INPUT_PRICE_PER_M + (c_tok / 1_000_000) * OUTPUT_PRICE_PER_M
-        passed = score_match(item["expected"], pred)
+        passed = score_match(item["expected"], pred, question=item["question"])
         results.append(
             EvalItemResult(
                 item_id=item["id"],
