@@ -89,7 +89,10 @@ BUNDLED_EVAL_ITEMS = [
 
 def extract_numbers(text: str) -> list[float]:
     cleaned = text.replace(",", "")
-    matches = re.findall(r"(?<![A-Za-z0-9.])[-+]?\d+(?:\.\d+)?(?![A-Za-z0-9.])", cleaned)
+    matches = re.findall(
+        r"(?<![A-Za-z0-9.])[-+]?\d+(?:\.\d+)?(?=(?:[KMBTkmbt%]?(?![A-Za-z0-9.])))",
+        cleaned,
+    )
     nums: list[float] = []
     for m in matches:
         try:
