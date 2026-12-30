@@ -108,9 +108,8 @@ UNIT_SCALES: dict[str, float] = {
 QUANTITY_RE = re.compile(
     r"(?<![A-Za-z0-9.])"
     r"([-+]?\d+(?:\.\d+)?)"
-    r"(?:\s*(thousands?|millions?|billions?|trillions?|mm|mn|bn|tn)|([kmbt])|(%))?"
-    r"(?![A-Za-z0-9]|\.\d)",
-    re.IGNORECASE,
+    r"(?:\s*((?i:thousands?|millions?|billions?|trillions?|mm|mn|bn|tn)|[KMBT])|((?i:[kmbt]))|(%))?"
+    r"(?![A-Za-z0-9]|\.\d)"
 )
 
 QUESTION_UNIT_RE = re.compile(
